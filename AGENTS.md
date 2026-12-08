@@ -31,4 +31,4 @@ use the editor.
 
 ## App architecture
 
-- Telegram order intake uses a public TanStack webhook that validates Telegram's secret before privileged writes; customer requests stay manual until payment and supplier fulfillment are separately confirmed.
+- The storefront reads live supplier listings through a public-safe server function; supplier credentials and wallet purchases stay server-side, with checkout handed off to Telegram.

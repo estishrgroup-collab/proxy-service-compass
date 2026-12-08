@@ -350,6 +350,37 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
   });
   const text = message.text?.trim() ?? "";
 
+  const websiteStart = text.match(/^\/start(?:@\w+)?\s+web_(exclusive|turbo)_([A-Z]{2}|ALL)(?:_([A-Za-z0-9_-]+))?$/i);
+  if (websiteStart) {
+    const provider = websiteStart[1]?.toLowerCase();
+    const countryCode = websiteStart[2]?.toUpperCase();
+    const cityToken = websiteStart[3];
+    if ((provider === "exclusive" || provider === "turbo") && countryCode) {
+      let cityOrZip: string | undefined;
+      if (cityToken) {
+        try {
+          const base64 = cityToken.replace(/-/g, "+").replace(/_/g, "/");
+          const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+          const binary = atob(padded);
+          const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+          const decoded = new TextDecoder().decode(bytes);
+          if (decoded.length >= 2 && decoded.length <= 80) cityOrZip = decoded;
+        } catch {
+          cityOrZip = undefined;
+        }
+      }
+      await openCatalog({
+        userId: customer.telegram_user_id,
+        chatId: message.chat.id,
+        provider,
+        page: 0,
+        countryFilter: countryCode === "ALL" ? null : countryCode,
+        ...(cityOrZip ? { cityOrZip } : {}),
+      });
+      return;
+    }
+  }
+
   if (/^\/(?:start|catalog|menu|help)(?:@\w+)?(?:\s|$)/i.test(text)) {
     const view = buildHomeView(customer.balance_cents);
     await sendTelegramHtml(message.chat.id, view.text, view.markup);
