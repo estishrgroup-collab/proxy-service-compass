@@ -1,5 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, type ErrorComponentProps } from "@tanstack/react-router";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownUp, ArrowLeft, ArrowRight, ArrowUpRight, Check, MapPin, RefreshCw, Search, ShieldCheck, Zap } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -17,14 +17,16 @@ interface StoreSearch extends StorefrontSearch {
 
 function normalizedSearch(search: Record<string, unknown>): StoreSearch {
   const countryCodes = STOREFRONT_COUNTRIES.map((country) => country.code) as string[];
-  const rawPage = Number(search.page);
-  const countryCode = typeof search.countryCode === "string" && countryCodes.includes(search.countryCode)
-    ? (search.countryCode as StorefrontCountryCode)
+  const rawPage = Number(search["page"]);
+  const rawCountryCode = search["countryCode"];
+  const countryCode = typeof rawCountryCode === "string" && countryCodes.includes(rawCountryCode)
+    ? (rawCountryCode as StorefrontCountryCode)
     : undefined;
-  const cityQuery = typeof search.cityQuery === "string" ? search.cityQuery.slice(0, 80) : undefined;
+  const rawCityQuery = search["cityQuery"];
+  const cityQuery = typeof rawCityQuery === "string" ? rawCityQuery.slice(0, 80) : undefined;
 
   return {
-    provider: search.provider === "exclusive" ? "exclusive" : "turbo",
+    provider: search["provider"] === "exclusive" ? "exclusive" : "turbo",
     ...(countryCode ? { countryCode } : {}),
     ...(cityQuery ? { cityQuery } : {}),
     page: Number.isInteger(rawPage) && rawPage > 0 ? Math.min(rawPage, 100) : 1,
@@ -35,6 +37,8 @@ const inventoryQuery = (filters: StoreSearch) => queryOptions({
   queryKey: ["storefront-inventory", filters],
   queryFn: () => getStorefrontInventory({ data: filters }),
   staleTime: 30_000,
+  refetchOnMount: false,
+  refetchOnWindowFocus: false,
 });
 
 export const Route = createFileRoute("/")({
@@ -65,7 +69,8 @@ export const Route = createFileRoute("/")({
 function Index() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const { data } = useSuspenseQuery(inventoryQuery(search));
+  const initialData = Route.useLoaderData();
+  const { data } = useQuery({ ...inventoryQuery(search), initialData });
   const queryClient = useQueryClient();
   const [cityInput, setCityInput] = useState(search.cityQuery ?? "");
 
@@ -295,11 +300,11 @@ function ListingCard({ item, telegramLink }: { item: StorefrontInventory["items"
   );
 }
 
-function StorefrontError({ error, reset }: { error: Error; reset: () => void }) {
+function StorefrontError({ error, reset }: ErrorComponentProps) {
   return (
     <main className="store-container store-page-message" role="alert">
       <h1>Live inventory is unavailable</h1>
-      <p>{error.message}</p>
+      <p>{error instanceof Error ? error.message : "Please try loading the live catalog again."}</p>
       <Button type="button" onClick={reset}>Try again</Button>
     </main>
   );
